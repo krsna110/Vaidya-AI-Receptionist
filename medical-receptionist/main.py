@@ -544,6 +544,28 @@ def cancel_staff_visit(appointment_id: int, current_user: auth.TokenData = Depen
     return {"is_confirmed": False}
 
 
+@app.get("/callbacks")
+def list_callbacks(current_user: auth.TokenData = Depends(auth.get_current_user),
+                   db: Session = Depends(database.get_db)):
+    requests = db.query(models.CallbackRequest).order_by(
+        models.CallbackRequest.completed_at.is_not(None), models.CallbackRequest.created_at
+    ).all()
+    return [{"id": row.id, "phone": row.phone, "created_at": row.created_at,
+             "completed_at": row.completed_at} for row in requests]
+
+
+@app.post("/callbacks/{request_id}/complete")
+def complete_callback(request_id: int, current_user: auth.TokenData = Depends(auth.get_current_user),
+                      db: Session = Depends(database.get_db)):
+    row = db.get(models.CallbackRequest, request_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Callback not found")
+    if row.completed_at is None:
+        row.completed_at = datetime.now()
+        db.commit()
+    return {"completed": True}
+
+
 @app.get("/patients")
 async def get_all_patients(
     current_user: auth.TokenData = Depends(auth.get_current_user),
@@ -636,6 +658,34 @@ async def webhook_receiver(
     state_manager = StateManager(db)
     conversation_state = state_manager.get_state(user_id)
     current_state = conversation_state.state
+
+    context = json.loads(conversation_state.data or "{}")
+    command = message.casefold().strip(" .!?")
+    callback_commands = {"request a callback", "call me back", "talk to staff", "callback chahiye", "मुझे कॉल करें"}
+    callback_pending = context.get("awaiting_callback_phone")
+    if command in callback_commands or callback_pending:
+        if command in {"back", "never mind", "cancel"}:
+            context.pop("awaiting_callback_phone", None)
+            reply = "Callback entry closed. You can continue your booking."
+        elif command in callback_commands:
+            context["awaiting_callback_phone"] = True
+            reply = "Share a 10-digit fictional mobile number for the staff callback queue, or type back."
+        elif re.fullmatch(r"(?:\+91[ -]?)?\d{10}", message):
+            row = db.query(models.CallbackRequest).filter_by(session_id=user_id).first()
+            if row is None:
+                row = models.CallbackRequest(session_id=user_id)
+                db.add(row)
+            if row.completed_at is not None:
+                row.created_at = datetime.now()
+            row.phone = normalize_phone(message)
+            row.completed_at = None
+            context.pop("awaiting_callback_phone", None)
+            reply = "Your callback request is in the staff queue. You can continue your booking."
+        else:
+            reply = "Please enter a 10-digit fictional mobile number, or type back."
+        state_manager.set_state(user_id, current_state, context)
+        return {"response": reply, "intent": "CALLBACK", "state": current_state,
+                "session_id": user_id, "confidence": 1.0, "language": "en"}
 
     logger.info(f"Webhook received: session={user_id}")
 
@@ -838,7 +888,7 @@ async def webhook_receiver(
         unknown_count = int(existing_data.get("unknown_count", 0)) + 1
         merged_data["unknown_count"] = unknown_count
         if unknown_count >= 3:
-            response_text = "I'm sorry, I'm having trouble understanding. Would you like me to have someone from the clinic call you back?"
+            response_text = "I'm sorry, I'm having trouble understanding. Select Request a callback to leave a number for staff."
             new_state = "INTENT_DETECT"
         else:
             response_text = "I didn't quite understand. Are you looking to book an appointment, or do you have a question about our clinic?"

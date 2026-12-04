@@ -2,7 +2,7 @@ import os
 import uuid
 import httpx
 
-BASE_URL = os.getenv("WEBHOOK_BASE_URL", "http://127.0.0.1:8123")
+BASE_URL = os.getenv("WEBHOOK_BASE_URL", "http://127.0.0.1:8000")
 SESSION_ID = f"booking-regression-{uuid.uuid4().hex[:8]}"
 
 

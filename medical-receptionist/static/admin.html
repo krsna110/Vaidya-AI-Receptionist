@@ -2,6 +2,7 @@
 <h1>Staff desk</h1><section id="signin"><h2>Staff sign-in</h2><form id="login"><label>Username<input name="username" required autocomplete="username"></label>
 <label>Password<input name="password" type="password" required autocomplete="current-password"></label><button>Sign in</button></form></section>
 <p role="status" id="notice"></p><div hidden id="desk"><div class="actions"><button id="refresh">Refresh register</button><button id="logout">Sign out</button></div>
+<section><h2>Callback queue</h2><p id="callbackSummary"></p><div class="scroll"><table><thead><tr><th>Request</th><th>Phone</th><th>Status</th><th>Action</th></tr></thead><tbody id="callbacks"></tbody></table></div></section>
 <section><h2>Appointments</h2><p id="summary"></p><div class="scroll"><table><thead><tr><th>Visit</th><th>Patient</th><th>Date</th><th>Time</th><th>Reason</th><th>Status</th><th>Action</th></tr></thead><tbody id="visits"></tbody></table></div></section>
 <section><h2>Patient directory</h2><div class="scroll"><table><thead><tr><th>Name</th><th>Phone</th><th>Email</th></tr></thead><tbody id="directory"></tbody></table></div></section></div></main><script>
 let token;
@@ -14,12 +15,28 @@ function rows(body, data) {
 }
 async function load() {
   try {
-    const [appointments,patients] = await Promise.all(['/appointments','/patients'].map(async url => {
+    const [appointments,patients,requests] = await Promise.all(['/appointments','/patients','/callbacks'].map(async url => {
       const res = await fetch(url,{headers:{Authorization:'Bearer '+token}});
       if (res.status === 401) { signout(); throw Error('Please sign in again.'); }
       if (!res.ok) throw Error('Register unavailable. Please refresh.');
       return res.json();
     }));
+    callbackSummary.textContent = requests.filter(r => !r.completed_at).length + ' awaiting a call';
+    rows(callbacks, requests.map(r => [r.id, r.phone, r.completed_at ? 'Completed' : 'Waiting']));
+    for (const [index, request] of requests.entries()) {
+      const cell = callbacks.rows[index].insertCell();
+      if (request.completed_at) continue;
+      const button = document.createElement('button');
+      button.textContent = 'Mark called';
+      button.onclick = async () => {
+        try {
+          const res = await fetch('/callbacks/'+request.id+'/complete', {method:'POST',headers:{Authorization:'Bearer '+token}});
+          if (!res.ok) throw Error('Could not complete callback. Sign in again or refresh.');
+          await load();
+        } catch(err) { notice.textContent = err.message; }
+      };
+      cell.append(button);
+    }
     const names = new Map(patients.map(p => [p.id,p.name]));
     appointments.sort((a,b) => (a.date+' '+a.time).localeCompare(b.date+' '+b.time));
     summary.textContent = appointments.length+' visits · '+appointments.filter(a=>a.is_confirmed).length+' confirmed · '+patients.length+' patients';
@@ -51,6 +68,6 @@ login.onsubmit = async e => {
     token=(await res.json()).access_token; login.reset(); await load();
   } catch(err) { notice.textContent=err.message; }
 };
-function signout() { token=null; desk.hidden=true; signin.hidden=false; visits.replaceChildren(); directory.replaceChildren(); }
+function signout() { token=null; desk.hidden=true; signin.hidden=false; visits.replaceChildren(); directory.replaceChildren(); callbacks.replaceChildren(); }
 logout.onclick=signout; refresh.onclick=load;
 </script></html>

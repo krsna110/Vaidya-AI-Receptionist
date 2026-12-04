@@ -58,3 +58,12 @@ class User(Base):
     email = Column(String, unique=True, index=True)
     hashed_password = Column(String)
     created_at = Column(DateTime, default=datetime.datetime.now)
+
+class CallbackRequest(Base):
+    __tablename__ = "callback_requests"
+
+    id = Column(Integer, primary_key=True)
+    session_id = Column(String, unique=True, nullable=False)
+    phone = Column(String, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=datetime.datetime.now)
+    completed_at = Column(DateTime, nullable=True)

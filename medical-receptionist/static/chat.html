@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/static/clinic.css"><title>Reception · Vaidya Clinic</title><header><strong>✚ &nbsp; Vaidya Clinic</strong><nav><a href="/chat">Reception</a><a href="/admin">Staff desk</a></nav></header><main>
 <h1>Reception</h1><p>Welcome to our fictional Pune clinic. Please use fictional details for your visit.</p>
 <section><h2>Ask the receptionist</h2><div id="chat" role="log" aria-live="polite"></div>
-<div class="actions" id="quick"><button>Book an appointment</button><button>Clinic hours</button><button>Services and fees</button><button>Doctors</button></div>
+<div class="actions" id="quick"><button>Book an appointment</button><button>Clinic hours</button><button>Services and fees</button><button>Doctors</button><button>Request a callback</button></div>
 <form id="composer"><label for="message">Your message</label><div class="line"><input id="message" maxlength="500" required autocomplete="off"><button>Send</button></div></form></section></main>
 <script>
 const session = sessionStorage.vaidyaSession ||= crypto.randomUUID();
