@@ -38,6 +38,7 @@ class Scheduler:
             appointments = (
                 session.query(Appointment)
                 .filter(
+                    Appointment.is_confirmed.is_(True),
                     Appointment.date == tomorrow.isoformat(),
                     Appointment.reminder_status == None,
                 )
@@ -46,18 +47,6 @@ class Scheduler:
 
             for appt in appointments:
                 try:
-                    # Get patient info via relationship (may be None)
-                    patient_name = appt.patient.name if appt.patient else "Patient"
-                    patient_phone = appt.patient.phone_number if appt.patient else "N/A"
-
-                    reminder_message = (
-                        f"Reminder: Your appointment for {appt.reason} "
-                        f"is tomorrow, {appt.date} at {appt.time}."
-                    )
-                    logger.info(
-                        f"Reminder for {patient_name} ({patient_phone}): {reminder_message}"
-                    )
-
                     appt.reminder_status = "pending_reminder"
                     session.add(appt)
                     session.commit()
@@ -79,6 +68,7 @@ class Scheduler:
             appointments = (
                 session.query(Appointment)
                 .filter(
+                    Appointment.is_confirmed.is_(True),
                     Appointment.date == today.isoformat(),
                     Appointment.followup_status == None,
                 )
@@ -87,17 +77,6 @@ class Scheduler:
 
             for appt in appointments:
                 try:
-                    patient_name = appt.patient.name if appt.patient else "Patient"
-                    patient_phone = appt.patient.phone_number if appt.patient else "N/A"
-
-                    followup_message = (
-                        f"Hello {patient_name}, how was your {appt.reason} "
-                        f"appointment today? We appreciate your feedback."
-                    )
-                    logger.info(
-                        f"Follow-up for {patient_name} ({patient_phone}): {followup_message}"
-                    )
-
                     appt.followup_status = "pending_followup"
                     session.add(appt)
                     session.commit()

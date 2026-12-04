@@ -22,8 +22,8 @@ class ConversationState(Base):
 
 
 class StateManager:
-    def __init__(self):
-        self.db = SessionLocal()
+    def __init__(self, db=None):
+        self.db = db if db is not None else SessionLocal()
 
     def get_state(self, user_id: str):
         state = (
@@ -43,10 +43,7 @@ class StateManager:
         state.state = new_state
         state.last_updated = datetime.datetime.now()
         if data is not None:
-            # Merge new data with existing data if present
-            existing_data = json.loads(state.data or "{}")
-            merged_data = {**existing_data, **data}
-            state.data = json.dumps(merged_data)
+            state.data = json.dumps(data)
         self.db.commit()
         self.db.refresh(state)
         return state

@@ -1,3 +1,5 @@
+import asyncio
+import secrets
 import logging
 import json
 import os
@@ -22,16 +24,6 @@ from slowapi.errors import RateLimitExceeded
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 load_dotenv(os.path.join(BASE_DIR, ".env"))
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-JWT_SECRET = os.getenv("JWT_SECRET")
-if not GEMINI_API_KEY:
-    print("WARNING: GEMINI_API_KEY not set")
-if not GROQ_API_KEY:
-    print("WARNING: GROQ_API_KEY not set")
-if not JWT_SECRET:
-    print("WARNING: JWT_SECRET not set")
-
 import database
 import models
 import auth
@@ -123,7 +115,7 @@ def is_confirmation_message(message: str) -> bool:
         "proceed",
         "done",
     ]
-    return any(token in text_msg for token in confirmations)
+    return text_msg.rstrip("!. ") in confirmations
 
 
 def extract_appointment_id(data: dict, message: str) -> int | None:
@@ -156,7 +148,7 @@ def extract_booking_details(message: str) -> dict:
         details["name"] = " ".join(part.capitalize() for part in name_match.group(1).strip().split())
 
     phone_match = re.search(
-        r"(?:\+?\d[\d\s-]{7,}\d)",
+        r"(?<!\d)(?:\+91[ -]?)?\d{10}(?!\d)",
         text,
     )
     if phone_match:
@@ -170,7 +162,7 @@ def extract_booking_details(message: str) -> dict:
     if date_match:
         details["date"] = normalize_booking_date(date_match.group(1))
 
-    time_match = re.search(r"\b(\d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)?)\b", lowered, re.IGNORECASE)
+    time_match = re.search(r"\b(\d{1,2}(?::\d{2})?\s*(?:am|pm)|\d{1,2}:\d{2})\b", lowered, re.IGNORECASE)
     if time_match:
         details["time"] = normalize_booking_time(time_match.group(1))
 
@@ -226,15 +218,13 @@ def upsert_patient_from_data(db: Session, data: dict) -> None:
     name = (data.get("name") or "").strip()
     phone = normalize_phone(data.get("phone") or "")
 
-    if not name and not phone:
+    if not name or not phone:
         return
 
     patient = None
     if phone:
         patient = db.query(models.Patient).filter(models.Patient.phone_number == phone).first()
 
-    if patient is None and name:
-        patient = db.query(models.Patient).filter(models.Patient.name == name).first()
 
     if patient is None:
         patient = models.Patient(
@@ -244,7 +234,6 @@ def upsert_patient_from_data(db: Session, data: dict) -> None:
         db.add(patient)
         db.commit()
         db.refresh(patient)
-        logger.info(f"Created patient record | id={patient.id} | name={patient.name} | phone={patient.phone_number}")
         return
 
     updated = False
@@ -258,7 +247,6 @@ def upsert_patient_from_data(db: Session, data: dict) -> None:
         db.add(patient)
         db.commit()
         db.refresh(patient)
-        logger.info(f"Updated patient record | id={patient.id} | name={patient.name} | phone={patient.phone_number}")
 
 
 def create_appointment_from_booking_data(db: Session, data: dict) -> int | None:
@@ -272,9 +260,11 @@ def create_appointment_from_booking_data(db: Session, data: dict) -> int | None:
     if not (name and phone and appt_date and appt_time and reason):
         return None
 
+    start = parse_booking_datetime(appt_date, appt_time)
+    if not start or start <= datetime.now():
+        return None
+    appt_time = start.strftime("%H:%M")
     patient = db.query(models.Patient).filter(models.Patient.phone_number == phone).first()
-    if patient is None and name:
-        patient = db.query(models.Patient).filter(models.Patient.name == name).first()
     if patient is None:
         return None
 
@@ -285,11 +275,15 @@ def create_appointment_from_booking_data(db: Session, data: dict) -> int | None:
             models.Appointment.date == appt_date,
             models.Appointment.time == appt_time,
             models.Appointment.reason == reason,
+            models.Appointment.is_confirmed.is_(True),
         )
         .first()
     )
     if existing:
         return existing.id
+
+    if appt_time not in local_slots(start.date(), db):
+        return None
 
     # Prevent double-booking same slot (active confirmed appointment at same date+time).
     slot_conflict = (
@@ -309,8 +303,8 @@ def create_appointment_from_booking_data(db: Session, data: dict) -> int | None:
 
     appointment = models.Appointment(
         patient_id=patient.id,
-        start_time=datetime.utcnow(),
-        end_time=None,
+        start_time=start,
+        end_time=start + timedelta(minutes=30),
         description=reason,
         is_confirmed=True,
         date=appt_date,
@@ -328,7 +322,7 @@ def create_appointment_from_booking_data(db: Session, data: dict) -> int | None:
 
 def sync_appointment_to_google_calendar(db: Session, appointment_id: int) -> str | None:
     """Create Google Calendar event for appointment and persist event ID."""
-    if calendar_service is None:
+    if calendar_service is None or not calendar_service.service:
         logger.warning("Calendar service unavailable; skipping Google Calendar sync.")
         return None
 
@@ -417,7 +411,7 @@ def ensure_sqlite_schema_upgrades() -> None:
 
 
 ensure_sqlite_schema_upgrades()
-logger.info(f"SQLite database URL: {database.SQLALCHEMY_DATABASE_URL}")
+
 
 # ---------- FastAPI app ----------
 app = FastAPI(
@@ -427,20 +421,8 @@ app = FastAPI(
 )
 
 
-@app.middleware("http")
-async def debug_auth_middleware(request: Request, call_next):
-    import traceback
-    print(f"REQUEST: {request.method} {request.url.path}")
-    print(f"HEADERS: {dict(request.headers)}")
-    response = await call_next(request)
-    print(f"RESPONSE STATUS: {response.status_code}")
-    if response.status_code == 401:
-        print("401 DETECTED - checking stack")
-        traceback.print_stack()
-    return response
-
 # Mount Static Files (directory relative to CWD which is medical-receptionist/)
-app.mount("/static", StaticFiles(directory="static"), name="static")
+app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
 
 # CORS middleware
 configured_origins = os.getenv("FRONTEND_ORIGINS", "")
@@ -458,7 +440,7 @@ origins = [
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=origins,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -466,7 +448,7 @@ app.add_middleware(
 
 # ---------- Initialize services ----------
 agent = Agent()
-state_manager = StateManager()
+
 
 try:
     calendar_service = GoogleCalendarService()
@@ -487,7 +469,6 @@ async def startup_event():
 @app.on_event("shutdown")
 async def shutdown_event():
     scheduler_instance.shutdown()
-    state_manager.close()
     logger.info("Scheduler shut down on shutdown.")
 
 
@@ -498,16 +479,17 @@ async def health_check():
     return {"status": "ok", "service": "Vaidya AI", "version": "2.0"}
 
 
+@app.get("/")
 @app.get("/chat")
 def serve_chat():
     """Serve the chat HTML UI directly."""
-    return FileResponse("static/chat.html")
+    return FileResponse(os.path.join(BASE_DIR, "static", "chat.html"))
 
 
 @app.get("/admin")
 def serve_admin():
     """Serve the admin dashboard UI."""
-    return FileResponse("static/admin.html")
+    return FileResponse(os.path.join(BASE_DIR, "static", "admin.html"))
 
 
 @app.get("/appointments")
@@ -517,6 +499,14 @@ async def get_all_appointments(
 ):
     appointments = db.query(models.Appointment).all()
     return appointments
+
+
+@app.post("/appointments/{appointment_id}/cancel")
+def cancel_staff_visit(appointment_id: int, current_user: auth.TokenData = Depends(auth.get_current_user),
+                      db: Session = Depends(database.get_db)):
+    if not cancel_appointment_record(db, appointment_id):
+        raise HTTPException(status_code=404, detail="Appointment not found")
+    return {"is_confirmed": False}
 
 
 @app.get("/patients")
@@ -531,27 +521,36 @@ async def get_all_patients(
 @app.post("/state/reset")
 async def reset_user_state(
     payload: StateResetRequest,
+    db: Session = Depends(database.get_db),
     current_user: auth.TokenData = Depends(auth.get_current_user),
 ):
-    state_manager.reset_state(payload.user_id)
+    StateManager(db).reset_state(payload.user_id)
     logger.info(f"State reset for user_id={payload.user_id}")
     return {"status": "ok", "user_id": payload.user_id, "state": "GREETING"}
+
+
+def local_slots(day, db):
+    if day.weekday() == 6:
+        return []
+    opening, closing = (10, 15) if day.weekday() == 5 else (9, 18)
+    taken = {parse_booking_datetime(row.date, row.time) for row in db.query(models.Appointment).filter_by(date=day.isoformat(), is_confirmed=True)}
+    starts = [datetime.combine(day, datetime.min.time()).replace(hour=h, minute=m)
+              for h in range(opening, closing) for m in (0, 30)]
+    return [slot.strftime("%H:%M") for slot in starts if slot > datetime.now() and slot not in taken]
 
 
 @app.get("/slots")
 async def get_slots(
     date: str,
+    db: Session = Depends(database.get_db),
     current_user: auth.TokenData = Depends(auth.get_current_user),
 ):
-    if calendar_service is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Calendar service is not configured.",
-        )
     try:
         parsed_date = datetime.strptime(date, "%Y-%m-%d").date()
-        available_slots = calendar_service.get_available_slots(parsed_date)
-        return available_slots
+        slots = local_slots(parsed_date, db)
+        if calendar_service and calendar_service.service:
+            slots = sorted(set(slots) & set(calendar_service.get_available_slots(parsed_date)))
+        return slots
     except ValueError:
         raise HTTPException(
             status_code=400,
@@ -565,7 +564,8 @@ async def login_for_access_token(
     db: Session = Depends(database.get_db),
 ):
     """Authenticates a user and returns an access token."""
-    if form_data.username != "admin" or form_data.password != "password":
+    password = os.getenv("ADMIN_PASSWORD")
+    if not password or form_data.username != os.getenv("ADMIN_USERNAME", "admin") or not secrets.compare_digest(form_data.password.encode(), password.encode()):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
@@ -598,20 +598,20 @@ async def webhook_receiver(
         return {"response": "Please send a message", "intent": "UNKNOWN"}
 
     # Get current conversation state
+    state_manager = StateManager(db)
     conversation_state = state_manager.get_state(user_id)
     current_state = conversation_state.state
 
     logger.info(f"Webhook received: session={user_id}")
-    logger.info(f"User {user_id} | state={current_state} | msg={message!r}")
 
     # Fetch last 6 messages for conversation history
     conversation_history = [
         {"role": ((conv.sender_type or conv.speaker or "user").lower()), "content": conv.message}
         for conv in db.query(models.Conversation)
         .filter(models.Conversation.session_id == user_id)
-        .order_by(models.Conversation.timestamp.asc())
+        .order_by(models.Conversation.timestamp.desc(), models.Conversation.id.desc())
         .limit(6)
-        .all()
+        .all()[::-1]
     ]
 
     # Fast path for load/rate-limit tests to avoid external LLM latency.
@@ -626,9 +626,9 @@ async def webhook_receiver(
         }
 
     name_intro_match = re.search(r"\bmy name is\s+([a-z][a-z ]{0,40})", message, re.IGNORECASE)
-    if name_intro_match:
+    if name_intro_match and current_state == "GREETING" and len(extract_booking_details(message)) == 1:
         extracted_name = name_intro_match.group(1).strip().title()
-        state_manager.set_state(user_id, current_state, {**conversation_state.data, "name": extracted_name})
+        state_manager.set_state(user_id, current_state, {"name": extracted_name})
         return {
             "response": f"Nice to meet you, {extracted_name}. How can I help you today?",
             "intent": "GREETING",
@@ -640,7 +640,7 @@ async def webhook_receiver(
 
     # Fast path for simple memory lookup used in conversation-history checks.
     if message.lower() in {"what is my name?", "what's my name?", "what is my name"}:
-        known_name = (conversation_state.data or {}).get("name")
+        known_name = json.loads(conversation_state.data or "{}").get("name")
         for item in reversed(conversation_history):
             match = re.search(r"\bmy name is\s+([a-z][a-z ]{0,40})", item.get("content", ""), re.IGNORECASE)
             if match:
@@ -658,7 +658,7 @@ async def webhook_receiver(
 
     # --- Generate AI response with error handling ---
     try:
-        agent_response = agent.generate_response(message, conversation_history)
+        agent_response = await asyncio.to_thread(agent.generate_response, message, conversation_history)
         intent = agent_response.get("intent", "UNKNOWN")
         response_text = agent_response.get("response", "Sorry, something went wrong.")
         data = agent_response.get("data", {})
@@ -683,32 +683,15 @@ async def webhook_receiver(
             "session_id": user_id,
         }
 
-    # Save current message and response to DB
-    try:
-        conversation_entry_user = models.Conversation(
-            session_id=user_id, sender_type="USER", speaker="patient", message=message
-        )
-        conversation_entry_ai = models.Conversation(
-            session_id=user_id, sender_type="AI", speaker="receptionist", message=response_text
-        )
-        db.add(conversation_entry_user)
-        db.add(conversation_entry_ai)
-        db.commit()
-        db.refresh(conversation_entry_user)
-        db.refresh(conversation_entry_ai)
-    except Exception as e:
-        logger.error(f"Failed to save conversation history for user {user_id}: {e}", exc_info=True)
-
-    # Extract patient data using the new agent method
-    extracted_patient_data = agent.extract_patient_data(message, conversation_history)
-    logger.info(f"Extracted patient data: {extracted_patient_data}")
-
-    # Merge LLM extracted data with deterministic data
-    deterministic_data = extract_booking_details(message)
-    if isinstance(data, dict):
-        data = {**data, **deterministic_data, **extracted_patient_data}
-    else:
-        data = {**deterministic_data, **extracted_patient_data}
+    details = extract_booking_details(message)
+    data = {k: v.strip() for k, v in (data or {}).items() if k in {"name", "phone", "time", "date", "reason"} and isinstance(v, str) and v.strip()}
+    data.update(details)
+    if current_state == "COLLECT_INFO" and not data and intent == "UNKNOWN":
+        missing = missing_booking_fields(json.loads(conversation_state.data or "{}"))
+        if missing and missing[0] in {"name", "reason"}:
+            data[missing[0]] = message
+    if current_state == "COLLECT_INFO" and data:
+        intent = "BOOKING"
 
     booking_states = {"COLLECT_INFO", "SUGGEST_SLOT", "CONFIRM", "BOOKING"}
     if current_state in booking_states and intent in {"GREETING", "FAQ", "UNKNOWN"} and is_booking_message(message, data):
@@ -722,6 +705,8 @@ async def webhook_receiver(
         if not isinstance(existing_data, dict):
             existing_data = {}
     except Exception:
+        existing_data = {}
+    if current_state in {"BOOKED", "CANCELLED"} and intent == "BOOKING":
         existing_data = {}
     merged_data = {**existing_data, **(data if isinstance(data, dict) else {})}
 
@@ -741,7 +726,14 @@ async def webhook_receiver(
     # Update conversation state based on intent and current state
     new_state = current_state
 
-    if intent == "GREETING":
+    if intent == "CANCEL":
+        appointment_id = existing_data.get("appointment_id")
+        if appointment_id and current_state == "BOOKED" and cancel_appointment_record(db, appointment_id):
+            new_state = "CANCELLED"
+            response_text = "Your appointment has been cancelled in the clinic register."
+        else:
+            response_text = "Please contact the front desk to cancel a booking made in another session."
+    elif intent == "GREETING" and current_state != "BOOKED":
         new_state = "INTENT_DETECT"
     elif current_state == "CONFIRM" and is_confirmation_message(message):
         new_state = "BOOKED"
@@ -755,7 +747,8 @@ async def webhook_receiver(
                 response_text = f"Your appointment is confirmed. Your appointment ID is {appt_id}."
             else:
                 new_state = "COLLECT_INFO"
-                response_text = "I could not create the appointment. Please choose a different date or time."
+                merged_data.pop("time", None)
+                response_text = "That slot is unavailable. Choose a future half-hour slot within clinic hours (Mon–Fri 9–6, Sat 10–3)."
         except Exception as e:
             logger.error(f"Appointment creation failed for user {user_id}: {e}", exc_info=True)
             new_state = "COLLECT_INFO"
@@ -777,7 +770,7 @@ async def webhook_receiver(
         elif "reason" in missing_fields:
             response_text = "What is the reason for your visit?"
             new_state = "COLLECT_INFO"
-        elif current_state == "COLLECT_INFO" and not missing_fields:
+        elif not missing_fields:
             new_state = "CONFIRM"
             response_text = (
                 "Great, I have your details: "
@@ -795,6 +788,10 @@ async def webhook_receiver(
         else:
             response_text = "I didn't quite understand. Are you looking to book an appointment, or do you have a question about our clinic?"
 
+    db.add_all([
+        models.Conversation(session_id=user_id, sender_type="USER", speaker="patient", message=message),
+        models.Conversation(session_id=user_id, sender_type="AI", speaker="receptionist", message=response_text),
+    ])
     state_manager.set_state(user_id, new_state, merged_data)
 
     logger.info(f"User {user_id} | new_state={new_state} | intent={intent}")

@@ -14,14 +14,6 @@ load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-JWT_SECRET = os.getenv("JWT_SECRET")
-if not GEMINI_API_KEY:
-    print("WARNING: GEMINI_API_KEY not set")
-if not GROQ_API_KEY:
-    print("WARNING: GROQ_API_KEY not set")
-if not JWT_SECRET:
-    print("WARNING: JWT_SECRET not set")
-
 logger = logging.getLogger(__name__)
 CLINIC_INFO_PATH = os.path.join(BASE_DIR, "data", "clinic_info.json")
 
@@ -126,51 +118,6 @@ CLINIC CONTEXT:
             return json.loads(match.group())
         return json.loads(cleaned)
 
-    def extract_patient_data(self, message: str, history: list | None = None) -> dict:
-        if history is None:
-            history = []
-
-        name = None
-        phone = None
-        date = None
-        time = None
-        reason = None
-
-        phone_match = re.search(r"\b([6-9]\d{9})\b", message)
-        if phone_match:
-            phone = phone_match.group(1)
-
-        name_prompt = (
-            "Extract the patient's name from the following message. "
-            "If no name is present, return null. Return only the name, no other text. "
-            f"Message: {message}"
-        )
-        if self.gemini_client:
-            try:
-                response = self.gemini_client.models.generate_content(
-                    model="gemini-2.0-flash",
-                    contents=name_prompt,
-                )
-                extracted_name = (response.text or "").strip()
-                if extracted_name and extracted_name.lower() != "null":
-                    name = extracted_name
-            except Exception as e:
-                logger.warning(f"Gemini name extraction failed: {e}")
-
-        date_match = re.search(r"\b(today|tomorrow|\d{4}-\d{2}-\d{2})\b", message, re.IGNORECASE)
-        if date_match:
-            date = date_match.group(1)
-
-        time_match = re.search(r"\b(\d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)?)\b", message, re.IGNORECASE)
-        if time_match:
-            time = time_match.group(1)
-
-        reason_match = re.search(r"for (\w[\w\s-]+)", message, re.IGNORECASE)
-        if reason_match:
-            reason = reason_match.group(1).strip()
-
-        return {"name": name, "phone": phone, "date": date, "time": time, "reason": reason}
-
     def generate_response(self, user_message: str, conversation_history: list | None = None) -> dict:
         if conversation_history is None:
             conversation_history = []
@@ -234,17 +181,23 @@ CLINIC CONTEXT:
             except Exception as groq_e:
                 logger.error(f"Groq also failed: {groq_e}")
 
-        logger.warning("Both AI services are unavailable; using hardcoded fallback response.")
-        return {
-            "intent": "UNKNOWN",
-            "response": "I'm having trouble right now. Please call us directly or try again in a moment.",
-            "confidence": 0.0,
-            "data": {},
-        }
-
-
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
-    agent = Agent()
-    print(agent.generate_response("Hello, I want to book an appointment for dental cleaning."))
-    print(agent.generate_response("What are your clinic hours?"))
+        query = user_message.lower()
+        info = self.clinic_info
+        intent = "FAQ"
+        if "cancel" in query:
+            intent, reply = "CANCEL", "I can check your booking in this chat."
+        elif any(word in query for word in ("hours", "open", "timing", "close")):
+            reply = info["faqs"][0]["answer"]
+        elif any(word in query for word in ("price", "cost", "fee", "service")):
+            reply = " · ".join(f"{s['name']} {s['price_range']}" for s in info["services"])
+        elif any(word in query for word in ("address", "location", "where")):
+            reply = info["address"]
+        elif "doctor" in query:
+            reply = " · ".join(f"{d['name']} ({d['specialty']})" for d in info["doctors"])
+        elif any(word in query for word in ("book", "appointment", "schedule")):
+            intent, reply = "BOOKING", "I can help book a visit."
+        elif query.strip("!. ") in {"hi", "hello", "namaste"}:
+            intent, reply = "GREETING", "Welcome! How can I help with your clinic visit?"
+        else:
+            intent, reply = "UNKNOWN", "Would you like to book a visit or ask about the clinic?"
+        return {"intent": intent, "response": reply, "confidence": 1.0, "language": "en", "data": {}}
