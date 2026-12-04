@@ -1,4 +1,5 @@
 import asyncio
+import calendar
 import secrets
 import logging
 import json
@@ -68,6 +69,40 @@ def normalize_booking_date(raw_date: str) -> str:
         return parsed.isoformat()
     except Exception:
         return raw_date.strip()
+
+
+def parse_date_reply(message: str, today: date) -> date | None:
+    value = message.strip().lower().rstrip(".")
+    if value == "today":
+        return today
+    if value in {"tomorrow", "tommorrow"}:
+        return today + timedelta(days=1)
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        pass
+    match = re.fullmatch(r"(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?(?:\s+(?:of\s+)?([a-z]+)(?:\s+(\d{4}))?)?", value)
+    if not match:
+        return None
+    day, month_text, year_text = match.groups()
+    month = today.month
+    if month_text:
+        months = {label.lower(): i for i in range(1, 13)
+                  for label in (calendar.month_name[i], calendar.month_abbr[i])}
+        month = months.get(month_text)
+        if month is None:
+            return None
+    year = int(year_text) if year_text else today.year
+    if not year_text and (month, int(day)) < (today.month, today.day):
+        if month_text:
+            year += 1
+        else:
+            year += month == 12
+            month = month % 12 + 1
+    try:
+        return date(year, month, int(day))
+    except ValueError:
+        return None
 
 
 def normalize_booking_time(raw_time: str) -> str:
@@ -656,9 +691,23 @@ async def webhook_receiver(
                 "session_id": user_id,
             }
 
-    # --- Generate AI response with error handling ---
+    stored = json.loads(conversation_state.data or "{}")
+    awaiting_date = current_state == "COLLECT_INFO" and missing_booking_fields(stored)[:1] == ["date"]
+    today = date.today()
+    requested_day = parse_date_reply(message, today) if awaiting_date else None
+    date_hint = None
+    if requested_day and requested_day < today:
+        date_hint = "That date has passed. Which upcoming date would you like?"
+    elif requested_day and requested_day.weekday() == 6:
+        date_hint = f"{requested_day:%d %B} is a Sunday and the clinic is closed. Which other date works for you?"
+    elif awaiting_date and not requested_day and re.fullmatch(r"[\d/-]+(?:st|nd|rd|th)?(?:\s+(?:of\s+)?[a-z]+(?:\s+\d{4})?)?", message.strip(), re.I):
+        date_hint = "Please enter a valid date, for example 16 December or YYYY-MM-DD."
+
     try:
-        agent_response = await asyncio.to_thread(agent.generate_response, message, conversation_history)
+        if requested_day or date_hint:
+            agent_response = {"intent": "BOOKING", "response": "", "confidence": 1.0, "language": "en"}
+        else:
+            agent_response = await asyncio.to_thread(agent.generate_response, message, conversation_history)
         intent = agent_response.get("intent", "UNKNOWN")
         response_text = agent_response.get("response", "Sorry, something went wrong.")
         data = agent_response.get("data", {})
@@ -686,6 +735,12 @@ async def webhook_receiver(
     details = extract_booking_details(message)
     data = {k: v.strip() for k, v in (data or {}).items() if k in {"name", "phone", "time", "date", "reason"} and isinstance(v, str) and v.strip()}
     data.update(details)
+    if date_hint:
+        data = {}
+    elif requested_day:
+        data = {"date": requested_day.isoformat()}
+    if awaiting_date and intent == "UNKNOWN":
+        intent = "BOOKING"
     if current_state == "COLLECT_INFO" and not data and intent == "UNKNOWN":
         missing = missing_booking_fields(json.loads(conversation_state.data or "{}"))
         if missing and missing[0] in {"name", "reason"}:
@@ -762,10 +817,10 @@ async def webhook_receiver(
             response_text = "Could you share your contact number?"
             new_state = "COLLECT_INFO"
         elif "date" in missing_fields:
-            response_text = "What date works best for you?"
+            response_text = date_hint or "What date works best for you? You can say tomorrow, 16 December, or YYYY-MM-DD."
             new_state = "COLLECT_INFO"
         elif "time" in missing_fields:
-            response_text = "What time would you prefer?"
+            response_text = f"What time would you prefer on {merged_data['date']}?"
             new_state = "COLLECT_INFO"
         elif "reason" in missing_fields:
             response_text = "What is the reason for your visit?"
