@@ -1,73 +1,256 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/static/clinic.css"><title>Staff desk · Vaidya Clinic</title><header><strong>✚ &nbsp; Vaidya Clinic</strong><nav><a href="/chat">Reception</a><a href="/admin">Staff desk</a></nav></header><main>
-<h1>Staff desk</h1><section id="signin"><h2>Staff sign-in</h2><form id="login"><label>Username<input name="username" required autocomplete="username"></label>
-<label>Password<input name="password" type="password" required autocomplete="current-password"></label><button>Sign in</button></form></section>
-<p role="status" id="notice"></p><div hidden id="desk"><div class="actions"><button id="refresh">Refresh register</button><button id="logout">Sign out</button></div>
-<section><h2>Callback queue</h2><p id="callbackSummary"></p><div class="scroll"><table><thead><tr><th>Request</th><th>Phone</th><th>Status</th><th>Action</th></tr></thead><tbody id="callbacks"></tbody></table></div></section>
-<section><h2>Appointments</h2><p id="summary"></p><div class="scroll"><table><thead><tr><th>Visit</th><th>Patient</th><th>Date</th><th>Time</th><th>Reason</th><th>Status</th><th>Action</th></tr></thead><tbody id="visits"></tbody></table></div></section>
-<section><h2>Patient directory</h2><div class="scroll"><table><thead><tr><th>Name</th><th>Phone</th><th>Email</th></tr></thead><tbody id="directory"></tbody></table></div></section></div></main><script>
-let token;
-function rows(body, data) {
-  body.replaceChildren();
-  for (const values of data) {
-    const row = body.insertRow();
-    for (const value of values) row.insertCell().textContent = value ?? '—';
-  }
-}
-async function load() {
-  try {
-    const [appointments,patients,requests] = await Promise.all(['/appointments','/patients','/callbacks'].map(async url => {
-      const res = await fetch(url,{headers:{Authorization:'Bearer '+token}});
-      if (res.status === 401) { signout(); throw Error('Please sign in again.'); }
-      if (!res.ok) throw Error('Register unavailable. Please refresh.');
-      return res.json();
-    }));
-    callbackSummary.textContent = requests.filter(r => !r.completed_at).length + ' awaiting a call';
-    rows(callbacks, requests.map(r => [r.id, r.phone, r.completed_at ? 'Completed' : 'Waiting']));
-    for (const [index, request] of requests.entries()) {
-      const cell = callbacks.rows[index].insertCell();
-      if (request.completed_at) continue;
-      const button = document.createElement('button');
-      button.textContent = 'Mark called';
-      button.onclick = async () => {
-        try {
-          const res = await fetch('/callbacks/'+request.id+'/complete', {method:'POST',headers:{Authorization:'Bearer '+token}});
-          if (!res.ok) throw Error('Could not complete callback. Sign in again or refresh.');
-          await load();
-        } catch(err) { notice.textContent = err.message; }
-      };
-      cell.append(button);
-    }
-    const names = new Map(patients.map(p => [p.id,p.name]));
-    appointments.sort((a,b) => (a.date+' '+a.time).localeCompare(b.date+' '+b.time));
-    summary.textContent = appointments.length+' visits · '+appointments.filter(a=>a.is_confirmed).length+' confirmed · '+patients.length+' patients';
-    rows(visits,appointments.map(a=>[a.id,names.get(a.patient_id),a.date,a.time,a.reason,a.is_confirmed?'Confirmed':'Inactive']));
-    for (const [index, visit] of appointments.entries()) {
-      const cell = visits.rows[index].insertCell();
-      if (!visit.is_confirmed) continue;
-      const button = document.createElement('button');
-      button.textContent = 'Cancel';
-      button.onclick = async () => {
-        if (!confirm('Cancel visit #' + visit.id + ' in the clinic register?')) return;
-        try {
-          const result = await fetch('/appointments/'+visit.id+'/cancel', {method:'POST',headers:{Authorization:'Bearer '+token}});
-          if (!result.ok) throw Error('Cancellation failed. Refresh and try again.');
-          await load();
-        } catch (err) { notice.textContent = err.message; }
-      };
-      cell.append(button);
-    }
-    rows(directory,patients.map(p=>[p.name,p.phone_number,p.email]));
-    desk.hidden=false; signin.hidden=true; notice.textContent='';
-  } catch(err) { notice.textContent=err.message; }
-}
-login.onsubmit = async e => {
-  e.preventDefault();
-  try {
-    const res=await fetch('/auth/token',{method:'POST', body:new URLSearchParams(new FormData(login))});
-    if(!res.ok) throw Error('Sign-in failed. Check your credentials.');
-    token=(await res.json()).access_token; login.reset(); await load();
-  } catch(err) { notice.textContent=err.message; }
-};
-function signout() { token=null; desk.hidden=true; signin.hidden=false; visits.replaceChildren(); directory.replaceChildren(); callbacks.replaceChildren(); }
-logout.onclick=signout; refresh.onclick=load;
-</script></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f7f6ef">
+  <link rel="stylesheet" href="/static/clinic.css">
+  <title>Staff desk · Vaidya Clinic</title>
+</head>
+<body>
+  <header>
+    <div class="top wrap">
+      <a class="brand" href="/chat"><span class="mark" aria-hidden="true">✳</span>Vaidya<span class="brand-dot">.</span></a>
+      <nav aria-label="Main navigation">
+        <a href="/chat">Reception</a>
+        <a aria-current="page" href="/admin">Staff desk</a>
+        <a href="/lab/" class="lab-link" hidden>Research lab</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap staff-page">
+    <div class="staff-hero">
+      <p class="kicker">CLINIC OPERATIONS · PUNE</p>
+      <h1>The staff desk.</h1>
+    </div>
+
+    <section id="signin" class="signin-card">
+      <p class="kicker">AUTHENTICATION</p>
+      <h2>Staff sign-in</h2>
+      <p class="hint">Sign in with your clinic staff, doctor, or administrator account.</p>
+      <form id="login">
+        <label>Username
+          <input name="username" required autocomplete="username" autofocus>
+        </label>
+        <label>Password
+          <input name="password" type="password" required autocomplete="current-password">
+        </label>
+        <button class="primary">Sign in</button>
+      </form>
+    </section>
+
+    <p role="status" id="notice"></p>
+
+    <div hidden id="desk">
+      <div class="desk-toolbar">
+        <div class="desk-identity">
+          <span id="roleBadge" class="status-pill status-confirmed">Staff</span>
+          <span id="lastUpdated" class="hint"></span>
+        </div>
+        <div class="actions">
+          <button id="refresh" type="button">Refresh register</button>
+          <button id="logout" type="button" class="ghost">Sign out</button>
+        </div>
+      </div>
+
+      <div class="metrics" id="metrics"></div>
+
+      <div class="staff-tabs" role="tablist" aria-label="Staff desk sections">
+        <button type="button" role="tab" id="tab-overview" aria-selected="true" tabindex="0" data-panel="panel-overview">Overview &amp; Analytics</button>
+        <button type="button" role="tab" id="tab-visits" aria-selected="false" tabindex="-1" data-panel="panel-visits">Appointments</button>
+        <button type="button" role="tab" id="tab-callbacks" aria-selected="false" tabindex="-1" data-panel="panel-callbacks">Callbacks</button>
+        <button type="button" role="tab" id="tab-directory" aria-selected="false" tabindex="-1" data-panel="panel-directory">Patients &amp; Guides</button>
+      </div>
+
+      <div id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
+        <div class="overview-grid">
+          <section>
+            <p class="kicker">CAPACITY</p>
+            <h2>Week ahead</h2>
+            <div id="scheduleChart"></div>
+          </section>
+          <section>
+            <p class="kicker">RECEPTION TELEMETRY</p>
+            <h2>Conversation analytics</h2>
+            <div id="telemetry" class="telemetry-grid"></div>
+          </section>
+        </div>
+
+        <section>
+          <div class="section-head">
+            <div>
+              <p class="kicker">NO-SHOW RESEARCH ESTIMATE</p>
+              <h2>Reminder review</h2>
+            </div>
+            <p id="attendanceSummary" class="hint"></p>
+          </div>
+          <p class="hint">Estimated no-show probability from booking lead time and weekday. Research model trained on Brazilian appointments. Use for reminder planning only.</p>
+          <div id="riskList" class="risk-grid"></div>
+        </section>
+
+        <section>
+          <p class="kicker">AUDIT TRAIL</p>
+          <h2>Activity log</h2>
+          <ul id="auditList" class="audit-list"></ul>
+        </section>
+      </div>
+
+      <div id="panel-visits" role="tabpanel" aria-labelledby="tab-visits" hidden>
+        <section>
+          <div class="section-head">
+            <div>
+              <p class="kicker">CLINIC REGISTER</p>
+              <h2>Appointments</h2>
+            </div>
+            <p id="summary" class="hint"></p>
+          </div>
+          <div class="table-controls">
+            <label class="filter">Find a visit
+              <input id="visitSearch" type="search" placeholder="Name, doctor, date or visit number">
+            </label>
+            <div id="statusFilters" class="chips" role="group" aria-label="Filter by status">
+              <button type="button" class="filter-chip active" data-status="all">All</button>
+              <button type="button" class="filter-chip" data-status="confirmed">Confirmed</button>
+              <button type="button" class="filter-chip" data-status="attended">Attended</button>
+              <button type="button" class="filter-chip" data-status="missed">Missed</button>
+              <button type="button" class="filter-chip" data-status="cancelled">Cancelled</button>
+            </div>
+          </div>
+          <div class="scroll" tabindex="0" role="region" aria-label="Appointments register">
+            <table>
+              <thead>
+                <tr>
+                  <th>Visit</th>
+                  <th>Patient</th>
+                  <th>Date</th>
+                  <th>Time</th>
+                  <th>Doctor</th>
+                  <th>Reason</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="visits"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <div id="panel-callbacks" role="tabpanel" aria-labelledby="tab-callbacks" hidden>
+        <section>
+          <div class="section-head">
+            <div>
+              <p class="kicker">PATIENT FOLLOW-UP</p>
+              <h2>Callback queue</h2>
+            </div>
+            <p id="callbackSummary" class="hint"></p>
+          </div>
+          <div class="scroll" tabindex="0" role="region" aria-label="Callback queue">
+            <table>
+              <thead>
+                <tr>
+                  <th>Request</th>
+                  <th>Phone</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="callbacks"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <div id="panel-directory" role="tabpanel" aria-labelledby="tab-directory" hidden>
+        <section>
+          <div class="section-head">
+            <div>
+              <p class="kicker">RECORDS</p>
+              <h2>Patient directory</h2>
+            </div>
+            <label class="filter" style="margin:0">Search patients
+              <input id="patientSearch" type="search" placeholder="Name, phone or email">
+            </label>
+          </div>
+          <div class="scroll" tabindex="0" role="region" aria-label="Patient directory">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Phone</th>
+                  <th>Email</th>
+                </tr>
+              </thead>
+              <tbody id="directory"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="guidesPanel">
+          <p class="kicker">KNOWLEDGE BASE</p>
+          <h2>Clinic knowledge</h2>
+          <p class="hint">Publish clinic information for patient questions. Use public-facing reference material.</p>
+          <form id="uploadGuide" class="upload-row">
+            <label>Reference file
+              <input name="file" type="file" accept=".pdf,.txt,.md" required>
+            </label>
+            <button class="primary">Publish guide</button>
+          </form>
+          <ul id="guideList" class="guide-list"></ul>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <dialog id="replyDialog" closedby="any" aria-labelledby="replyDialogTitle">
+    <div class="modal-title">
+      <div>
+        <p class="kicker">CALLBACK TRANSCRIPT</p>
+        <h2 id="replyDialogTitle">Patient conversation</h2>
+      </div>
+      <button type="button" class="round" id="dismissReply" onclick="replyDialog.close()" aria-label="Close">×</button>
+    </div>
+    <pre id="transcript" class="transcript-box"></pre>
+    <form id="deskReply">
+      <label>Staff reply
+        <input id="replyText" required maxlength="500" placeholder="Send a message to the patient's open reception chat…" autofocus>
+      </label>
+      <p id="replyNotice" role="status"></p>
+      <div class="modal-actions">
+        <button type="button" class="ghost" onclick="replyDialog.close()">Close</button>
+        <button class="primary">Send to patient chat</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="moveDialog" closedby="any" aria-labelledby="moveDialogTitle">
+    <div class="modal-title">
+      <div>
+        <p class="kicker">APPOINTMENTS</p>
+        <h2 id="moveDialogTitle">Reschedule visit</h2>
+      </div>
+      <button type="button" class="round" id="dismissMove" aria-label="Close">×</button>
+    </div>
+    <form id="moveForm">
+      <label>Doctor
+        <select id="moveDoctor" required></select>
+      </label>
+      <label>New date
+        <input id="moveDate" type="date" required>
+      </label>
+      <label>Available time
+        <select id="moveTime" required></select>
+      </label>
+      <p id="moveNotice" role="status"></p>
+      <div class="modal-actions">
+        <button type="button" class="ghost" onclick="moveDialog.close()">Cancel</button>
+        <button class="primary">Save new time</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/static/admin.js" defer></script>
+  <script>fetch("/lab/",{method:"HEAD"}).then(r=>{if(r.ok)document.querySelector(".lab-link").hidden=false;}).catch(()=>{});</script>
+</body>
+</html>

@@ -13,3 +13,9 @@ node_modules/
 dist/
 build/
 tsconfig.tsbuildinfo
+
+.clinic-data.key
+*.db-shm
+*.db-wal
+vaidyai-web/out/
+.model-cache/

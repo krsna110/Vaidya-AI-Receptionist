@@ -1,0 +1,24 @@
+{
+  "dataset": "joniarroba/noshowappointments",
+  "csv_sha256": "9132d3e7d0246617df9041d3764f20ad6f08e7b0d9f0997fa254fc5e52eda27d",
+  "sklearn_version": "1.8.0",
+  "test_begins": "2016-06-01",
+  "raw_rows": 110527,
+  "excluded_invalid_rows": 5,
+  "train": 84071,
+  "test": 26451,
+  "training_prevalence": 0.2073485506298248,
+  "test_prevalence": 0.18456769120260103,
+  "model": {
+    "roc_auc": 0.692076,
+    "average_precision": 0.283096,
+    "brier": 0.139852,
+    "log_loss": 0.434982
+  },
+  "prevalence_baseline": {
+    "roc_auc": 0.5,
+    "average_precision": 0.184568,
+    "brier": 0.151021,
+    "log_loss": 0.479874
+  }
+}

@@ -23,11 +23,28 @@
   "doctors": [
     {
       "name": "Dr. Nila Rao",
-      "specialty": "Family medicine"
+      "specialty": "Family medicine",
+      "clinic": "Pune Central"
     },
     {
       "name": "Dr. Vihaan Shah",
-      "specialty": "Dentistry"
+      "specialty": "Dentistry",
+      "clinic": "Pune Central"
+    },
+    {
+      "name": "Dr. Isha Desai",
+      "specialty": "Family medicine",
+      "clinic": "Pune West",
+      "hours": {
+        "weekdays": [
+          10,
+          17
+        ],
+        "saturday": [
+          10,
+          14
+        ]
+      }
     }
   ],
   "faqs": [
@@ -35,5 +52,10 @@
       "question": "What are your clinic hours?",
       "answer": "Monday–Friday 9 am to 6 pm, Saturday 10 am to 3 pm. Closed on Sundays."
     }
-  ]
+  ],
+  "locations": [
+    "Pune Central",
+    "Pune West"
+  ],
+  "holidays": []
 }

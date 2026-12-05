@@ -1,5 +1,6 @@
 import os
 import datetime
+from clinic_clock import ZONE
 import json
 import logging
 
@@ -20,9 +21,13 @@ CLIENT_SECRET_PATH = os.path.join(BASE_DIR, "client_secret.json")
 
 SCOPES = ["https://www.googleapis.com/auth/calendar"]
 
+
 class GoogleCalendarService:
     def __init__(self):
         self.creds = None
+        if os.getenv("GOOGLE_CALENDAR_DISABLED", "").lower() == "true":
+            self.service = None
+            return
         try:
             self.service = self._authenticate()
         except Exception as e:
@@ -41,14 +46,19 @@ class GoogleCalendarService:
             if self.creds and self.creds.expired and self.creds.refresh_token:
                 self.creds.refresh(Request())
             else:
-                if os.getenv("GOOGLE_CALENDAR_ALLOW_OAUTH_FLOW", "false").lower() != "true":
+                if (
+                    os.getenv("GOOGLE_CALENDAR_ALLOW_OAUTH_FLOW", "false").lower()
+                    != "true"
+                ):
                     raise RuntimeError(
                         "token.json not found or invalid. Set GOOGLE_CALENDAR_ALLOW_OAUTH_FLOW=true locally "
                         "to run browser OAuth, or disable calendar sync in deployment."
                     )
                 # Ensure client_secret.json is available
                 if not os.path.exists(CLIENT_SECRET_PATH):
-                    raise FileNotFoundError("client_secret.json not found. Please download it from Google Cloud Console.")
+                    raise FileNotFoundError(
+                        "client_secret.json not found. Please download it from Google Cloud Console."
+                    )
                 flow = InstalledAppFlow.from_client_secrets_file(
                     CLIENT_SECRET_PATH, SCOPES
                 )
@@ -63,87 +73,98 @@ class GoogleCalendarService:
             print(f"An error occurred while connecting to Google Calendar: {error}")
             return None
 
-    def get_available_slots(self, date: datetime.date, duration_minutes: int = 30) -> list:
+    def get_available_slots(
+        self, date: datetime.date, duration_minutes: int = 30
+    ) -> list:
         if not self.service:
             return []
 
-        now = datetime.datetime.utcnow().isoformat() + "Z"  # 'Z' indicates UTC time
-        end_of_day = datetime.datetime.combine(date, datetime.time(23, 59, 59)).isoformat() + "Z"
-        
-        # Adjust start time to now if the date is today
-        start_time = max(datetime.datetime.combine(date, datetime.time(9, 0, 0)), datetime.datetime.utcnow())
-        if start_time.date() != date:
-            start_time = datetime.datetime.combine(date, datetime.time(9, 0, 0))
-        
-        start_time = start_time.isoformat() + "Z"
+        if date.weekday() == 6:
+            return []
+        opening, closing = (10, 15) if date.weekday() == 5 else (9, 18)
+        start = datetime.datetime.combine(date, datetime.time(opening), ZONE)
+        end = start.replace(hour=closing)
 
-        try:
-            events_result = (
+        def boundary(value):
+            moment = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return moment if moment.tzinfo else moment.replace(tzinfo=ZONE)
+
+        busy = []
+        page = None
+        while True:
+            result = (
                 self.service.events()
                 .list(
                     calendarId="primary",
-                    timeMin=start_time,
-                    timeMax=end_of_day,
+                    timeMin=start.isoformat(),
+                    timeMax=end.isoformat(),
                     singleEvents=True,
-                    orderBy="startTime",
+                    pageToken=page,
                 )
                 .execute()
             )
-            events = events_result.get("items", [])
+            for event in result.get("items", []):
+                if (
+                    event.get("status") == "cancelled"
+                    or event.get("transparency") == "transparent"
+                ):
+                    continue
+                left, right = event["start"], event["end"]
+                busy.append(
+                    (
+                        boundary(left.get("dateTime") or left["date"]),
+                        boundary(right.get("dateTime") or right["date"]),
+                    )
+                )
+            page = result.get("nextPageToken")
+            if not page:
+                break
+        free = []
+        step = datetime.timedelta(minutes=duration_minutes)
+        while start + step <= end:
+            if start > datetime.datetime.now(ZONE) and all(
+                right <= start or left >= start + step for left, right in busy
+            ):
+                free.append(start.strftime("%H:%M"))
+            start += step
+        return free
 
-            # Define business hours
-            BUSINESS_START_HOUR = 9
-            BUSINESS_END_HOUR = 18  # 6 PM
+    def move_appointment(self, event_id, start):
+        if not self.service:
+            return False
+        times = {
+            k: {
+                "dateTime": v.replace(tzinfo=ZONE).isoformat(),
+                "timeZone": "Asia/Kolkata",
+            }
+            for k, v in [
+                ("start", start),
+                ("end", start + datetime.timedelta(minutes=30)),
+            ]
+        }
+        try:
+            self.service.events().patch(
+                calendarId="primary", eventId=event_id, body=times
+            ).execute()
+            return True
+        except HttpError:
+            return False
 
-            free_slots = []
-            current_time = datetime.datetime.combine(date, datetime.time(BUSINESS_START_HOUR, 0, 0))
-            
-            while current_time.hour < BUSINESS_END_HOUR or \
-                  (current_time.hour == BUSINESS_END_HOUR and current_time.minute == 0 and current_time.second == 0):
-                slot_end_time = current_time + datetime.timedelta(minutes=duration_minutes)
-
-                # Ensure the slot is within business hours and on the specified date
-                if slot_end_time.hour > BUSINESS_END_HOUR or \
-                   (slot_end_time.hour == BUSINESS_END_HOUR and (slot_end_time.minute > 0 or slot_end_time.second > 0)):
-                    break
-
-                is_slot_free = True
-                for event in events:
-                    event_start_str = event["start"].get("dateTime", event["start"].get("date"))
-                    event_end_str = event["end"].get("dateTime", event["end"].get("date"))
-
-                    event_start = datetime.datetime.fromisoformat(event_start_str.replace('Z', '+00:00'))
-                    event_end = datetime.datetime.fromisoformat(event_end_str.replace('Z', '+00:00'))
-
-                    # Check for overlap, considering both fixed slots and manual availability
-                    # An event occupies the time if its start is before our slot_end_time and its end is after our current_time
-                    if not (event_end <= current_time or event_start >= slot_end_time):
-                        is_slot_free = False
-                        break
-                
-                if is_slot_free:
-                    free_slots.append(current_time.strftime("%H:%M"))
-                
-                current_time += datetime.timedelta(minutes=duration_minutes)
-
-            return free_slots
-        except HttpError as error:
-            print(f"An error occurred while retrieving free slots: {error}")
-            return []
-        except Exception as e:
-            print(f"An unexpected error occurred: {e}")
-            return []
-
-    def book_appointment(self, patient_name: str, phone: str, start_datetime: datetime.datetime, reason: str) -> str or None:
+    def book_appointment(
+        self,
+        patient_name: str,
+        phone: str,
+        start_datetime: datetime.datetime,
+        reason: str,
+        reference: str | None = None,
+    ) -> str | None:
         if not self.service:
             return None
 
         end_datetime = start_datetime + datetime.timedelta(minutes=30)
 
         event = {
-            "summary": f"Appointment: {reason} - {patient_name}",
-            "location": "Clinic Address Here",  # Placeholder
-            "description": f"Patient Phone: {phone}",
+            "summary": "Clinic appointment",
             "start": {
                 "dateTime": start_datetime.isoformat(),
                 "timeZone": "Asia/Kolkata",  # Or appropriate timezone
@@ -161,12 +182,17 @@ class GoogleCalendarService:
             },
         }
 
+        if reference:
+            event["id"] = reference
         try:
-            event = self.service.events().insert(calendarId="primary", body=event).execute()
-            print(f"Event created: {event.get('htmlLink')}")
+            event = (
+                self.service.events().insert(calendarId="primary", body=event).execute()
+            )
             return event.get("id")
         except HttpError as error:
-            print(f"An error occurred while booking the appointment: {error}")
+            if reference and error.resp.status == 409:
+                return reference
+            logger.warning("Calendar insert failed (HTTP %s)", error.resp.status)
             return None
         except Exception as e:
             print(f"An unexpected error occurred: {e}")
@@ -177,12 +203,14 @@ class GoogleCalendarService:
             return False
 
         try:
-            self.service.events().delete(calendarId="primary", eventId=event_id).execute()
+            self.service.events().delete(
+                calendarId="primary", eventId=event_id
+            ).execute()
             print(f"Event {event_id} cancelled successfully.")
             return True
         except HttpError as error:
-            if error.resp.status == 404:
-                print(f"Event with ID {event_id} not found.")
+            if error.resp.status in (404, 410):
+                return True
             else:
                 print(f"An error occurred while cancelling the appointment: {error}")
             return False
@@ -190,7 +218,9 @@ class GoogleCalendarService:
             print(f"An unexpected error occurred: {e}")
             return False
 
-    def suggest_best_slot(self, date: datetime.date, duration_minutes: int = 30) -> str or None:
+    def suggest_best_slot(
+        self, date: datetime.date, duration_minutes: int = 30
+    ) -> str or None:
         available_slots = self.get_available_slots(date, duration_minutes)
         if available_slots:
             # Return the earliest available slot within business hours
@@ -198,15 +228,19 @@ class GoogleCalendarService:
         return None
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     calendar_service = GoogleCalendarService()
 
     # Example Usage:
     today = datetime.date.today()
     tomorrow = today + datetime.timedelta(days=1)
 
-    print(f"Available slots for today ({today}): {calendar_service.get_available_slots(today)}") # Will only show slots after current time
-    print(f"Available slots for tomorrow ({tomorrow}): {calendar_service.get_available_slots(tomorrow)}")
+    print(
+        f"Available slots for today ({today}): {calendar_service.get_available_slots(today)}"
+    )  # Will only show slots after current time
+    print(
+        f"Available slots for tomorrow ({tomorrow}): {calendar_service.get_available_slots(tomorrow)}"
+    )
 
     # To test booking, you'll need to replace these with actual patient data and desired time
     # Ensure client_secret.json is present and authentication is done.
@@ -214,9 +248,9 @@ if __name__ == '__main__':
     #     # Example booking for tomorrow at 10:00 AM
     #     booking_datetime = datetime.datetime.combine(tomorrow, datetime.time(10, 0, 0))
     #     event_id = calendar_service.book_appointment(
-    #         patient_name="John Doe", 
-    #         phone="123-456-7890", 
-    #         start_datetime=booking_datetime, 
+    #         patient_name="John Doe",
+    #         phone="123-456-7890",
+    #         start_datetime=booking_datetime,
     #         reason="Dental Checkup"
     #     )
     #     print(f"Booked appointment with ID: {event_id}")
@@ -229,5 +263,3 @@ if __name__ == '__main__':
     #     print(f"Booking/Cancellation test failed: {e}")
 
     # print(f"Suggested best slot for tomorrow: {calendar_service.suggest_best_slot(tomorrow)}")
-
-

@@ -1,5 +1,11 @@
 # Vaidya AI Receptionist project audit
 
+## Major prototype release
+
+The earlier 68/100 review below describes commit 7bff660. Since that review, the project added protected per-doctor slots, confirmed cancellation and rescheduling, timezone-aware calendar comparisons, named accounts and roles, encrypted fields, a staff audit trail, multilingual guide retrieval, explicit callback replies, opt-in WhatsApp adapters, browser voice, patient and staff redesigns, an evaluated no-show model and a Next.js research lab. The executable booking replay covers 108 synthetic sessions; the routing corpus contains 102 authored examples. External provider credentials, microphone recognition on a real device, medical red-flag sensitivity and real-clinic outcomes remain unverified. See the current README for reproduction instructions.
+
+## Earlier audit
+
 Reviewed 5 December 2026 on the clinic-demo-upgrade branch. Scope covers all 59 files tracked at the start of this audit. The new workflow and audit report are additional deliverables. Local databases, secrets, dependencies and Git internals are outside the source inventory.
 
 ## College major-project assessment

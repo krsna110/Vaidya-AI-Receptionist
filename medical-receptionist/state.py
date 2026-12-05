@@ -1,3 +1,8 @@
+from privacy import PrivateText
+from cache_state import snapshot
+from sqlalchemy.orm import defer
+from sqlalchemy.orm.attributes import set_committed_value
+from sqlalchemy.exc import IntegrityError
 import datetime
 import json
 import logging
@@ -15,7 +20,7 @@ class ConversationState(Base):
     user_id = Column(String, primary_key=True, index=True)
     state = Column(String, default="GREETING")
     last_updated = Column(DateTime, default=datetime.datetime.now)
-    data = Column(String, default="{}")  # JSON string
+    data = Column(PrivateText("conversation_states.data"), default="{}")  # JSON string
 
     def __repr__(self):
         return f"<ConversationState(user_id='{self.user_id}', state='{self.state}')>"
@@ -28,14 +33,24 @@ class StateManager:
     def get_state(self, user_id: str):
         state = (
             self.db.query(ConversationState)
+            .options(defer(ConversationState.data))
             .filter(ConversationState.user_id == user_id)
             .first()
         )
         if not state:
-            state = ConversationState(user_id=user_id, state="GREETING", data=json.dumps({"unknown_count": 0}))
+            state = ConversationState(
+                user_id=user_id, state="GREETING", data=json.dumps({"unknown_count": 0})
+            )
             self.db.add(state)
-            self.db.commit()
+            try:
+                self.db.commit()
+            except IntegrityError:
+                self.db.rollback()
+                state = self.db.get(ConversationState, user_id)
             self.db.refresh(state)
+        cached = snapshot(user_id, state.last_updated)
+        if cached is not None:
+            set_committed_value(state, "data", cached)
         return state
 
     def set_state(self, user_id: str, new_state: str, data: dict = None):
@@ -46,6 +61,7 @@ class StateManager:
             state.data = json.dumps(data)
         self.db.commit()
         self.db.refresh(state)
+        snapshot(user_id, state.last_updated, state.data)
         return state
 
     def reset_state(self, user_id: str):
@@ -55,6 +71,7 @@ class StateManager:
         state.data = "{}"
         self.db.commit()
         self.db.refresh(state)
+        snapshot(user_id, state.last_updated, state.data)
         return state
 
     def close(self):

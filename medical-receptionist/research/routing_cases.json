@@ -1,0 +1,512 @@
+[
+ {
+  "language": "en",
+  "intent": "FAQ",
+  "message": "When does the clinic open?"
+ },
+ {
+  "language": "en",
+  "intent": "FAQ",
+  "message": "Can I see the fees?"
+ },
+ {
+  "language": "en",
+  "intent": "FAQ",
+  "message": "Where do I find reception?"
+ },
+ {
+  "language": "en",
+  "intent": "FAQ",
+  "message": "Are doctors available?"
+ },
+ {
+  "language": "en",
+  "intent": "FAQ",
+  "message": "What services do you offer?"
+ },
+ {
+  "language": "en",
+  "intent": "FAQ",
+  "message": "Do you have parking?"
+ },
+ {
+  "language": "en",
+  "intent": "FAQ",
+  "message": "Which insurance is accepted?"
+ },
+ {
+  "language": "en",
+  "intent": "FAQ",
+  "message": "How much is cleaning?"
+ },
+ {
+  "language": "en",
+  "intent": "BOOKING",
+  "message": "Book an appointment"
+ },
+ {
+  "language": "en",
+  "intent": "BOOKING",
+  "message": "Please schedule a checkup"
+ },
+ {
+  "language": "en",
+  "intent": "BOOKING",
+  "message": "I need to book a visit"
+ },
+ {
+  "language": "en",
+  "intent": "BOOKING",
+  "message": "Can I have an appointment?"
+ },
+ {
+  "language": "en",
+  "intent": "BOOKING",
+  "message": "Book dental cleaning"
+ },
+ {
+  "language": "en",
+  "intent": "BOOKING",
+  "message": "Appointment for next Monday"
+ },
+ {
+  "language": "en",
+  "intent": "CANCEL",
+  "message": "Cancel my visit"
+ },
+ {
+  "language": "en",
+  "intent": "CANCEL",
+  "message": "I'd like to cancel"
+ },
+ {
+  "language": "en",
+  "intent": "CANCEL",
+  "message": "Can I cancel a booking?"
+ },
+ {
+  "language": "en",
+  "intent": "CANCEL",
+  "message": "Explain cancellation"
+ },
+ {
+  "language": "en",
+  "intent": "CALLBACK",
+  "message": "Request a callback"
+ },
+ {
+  "language": "en",
+  "intent": "CALLBACK",
+  "message": "Call me back"
+ },
+ {
+  "language": "en",
+  "intent": "CALLBACK",
+  "message": "I want to talk to staff"
+ },
+ {
+  "language": "en",
+  "intent": "CALLBACK",
+  "message": "Please arrange a callback"
+ },
+ {
+  "language": "en",
+  "intent": "GREETING",
+  "message": "Hello"
+ },
+ {
+  "language": "en",
+  "intent": "GREETING",
+  "message": "Hi"
+ },
+ {
+  "language": "en",
+  "intent": "GREETING",
+  "message": "Hey"
+ },
+ {
+  "language": "en",
+  "intent": "GREETING",
+  "message": "Namaste"
+ },
+ {
+  "language": "en",
+  "intent": "UNKNOWN",
+  "message": "purple umbrella"
+ },
+ {
+  "language": "en",
+  "intent": "UNKNOWN",
+  "message": "Thanks"
+ },
+ {
+  "language": "en",
+  "intent": "UNKNOWN",
+  "message": "I am 25"
+ },
+ {
+  "language": "en",
+  "intent": "UNKNOWN",
+  "message": "16"
+ },
+ {
+  "language": "en",
+  "intent": "UNKNOWN",
+  "message": "Could you explain?"
+ },
+ {
+  "language": "en",
+  "intent": "UNKNOWN",
+  "message": "Goodbye"
+ },
+ {
+  "language": "en",
+  "intent": "UNKNOWN",
+  "message": "My name is Sam"
+ },
+ {
+  "language": "en",
+  "intent": "UNKNOWN",
+  "message": "Maybe later"
+ },
+ {
+  "language": "hi",
+  "intent": "FAQ",
+  "message": "क्लिनिक कब खुलता है"
+ },
+ {
+  "language": "hi",
+  "intent": "FAQ",
+  "message": "फीस कितनी है"
+ },
+ {
+  "language": "hi",
+  "intent": "FAQ",
+  "message": "डॉक्टर कौन हैं"
+ },
+ {
+  "language": "hi",
+  "intent": "FAQ",
+  "message": "क्लिनिक का पता"
+ },
+ {
+  "language": "hi",
+  "intent": "FAQ",
+  "message": "समय बताएं"
+ },
+ {
+  "language": "hi",
+  "intent": "FAQ",
+  "message": "बीमा लेते हैं"
+ },
+ {
+  "language": "hi",
+  "intent": "FAQ",
+  "message": "जांच की कीमत"
+ },
+ {
+  "language": "hi",
+  "intent": "FAQ",
+  "message": "पार्किंग मिलती है"
+ },
+ {
+  "language": "hi",
+  "intent": "BOOKING",
+  "message": "अपॉइंटमेंट चाहिए"
+ },
+ {
+  "language": "hi",
+  "intent": "BOOKING",
+  "message": "मेरा अपॉइंटमेंट बुक करें"
+ },
+ {
+  "language": "hi",
+  "intent": "BOOKING",
+  "message": "मुझे मिलना है"
+ },
+ {
+  "language": "hi",
+  "intent": "BOOKING",
+  "message": "डेंटल विजिट बुक करें"
+ },
+ {
+  "language": "hi",
+  "intent": "BOOKING",
+  "message": "कल के लिए बुक करें"
+ },
+ {
+  "language": "hi",
+  "intent": "BOOKING",
+  "message": "अपॉइंटमेंट कैसे लूं"
+ },
+ {
+  "language": "hi",
+  "intent": "CANCEL",
+  "message": "रद्द करें"
+ },
+ {
+  "language": "hi",
+  "intent": "CANCEL",
+  "message": "अपॉइंटमेंट रद्द करना है"
+ },
+ {
+  "language": "hi",
+  "intent": "CANCEL",
+  "message": "कैंसिल करें"
+ },
+ {
+  "language": "hi",
+  "intent": "CANCEL",
+  "message": "बुकिंग रद्द होगी?"
+ },
+ {
+  "language": "hi",
+  "intent": "CALLBACK",
+  "message": "मुझे कॉल करें"
+ },
+ {
+  "language": "hi",
+  "intent": "CALLBACK",
+  "message": "वापस फोन करें"
+ },
+ {
+  "language": "hi",
+  "intent": "CALLBACK",
+  "message": "कृपया कॉल करें"
+ },
+ {
+  "language": "hi",
+  "intent": "CALLBACK",
+  "message": "मुझे वापस फोन चाहिए"
+ },
+ {
+  "language": "hi",
+  "intent": "GREETING",
+  "message": "नमस्ते"
+ },
+ {
+  "language": "hi",
+  "intent": "GREETING",
+  "message": "नमस्ते!"
+ },
+ {
+  "language": "hi",
+  "intent": "GREETING",
+  "message": "नमस्ते।"
+ },
+ {
+  "language": "hi",
+  "intent": "GREETING",
+  "message": "नमस्कार"
+ },
+ {
+  "language": "hi",
+  "intent": "UNKNOWN",
+  "message": "धन्यवाद"
+ },
+ {
+  "language": "hi",
+  "intent": "UNKNOWN",
+  "message": "ठीक है"
+ },
+ {
+  "language": "hi",
+  "intent": "UNKNOWN",
+  "message": "कल"
+ },
+ {
+  "language": "hi",
+  "intent": "UNKNOWN",
+  "message": "मेरा नाम रवि है"
+ },
+ {
+  "language": "hi",
+  "intent": "UNKNOWN",
+  "message": "मैं पच्चीस साल का हूं"
+ },
+ {
+  "language": "hi",
+  "intent": "UNKNOWN",
+  "message": "शायद बाद में"
+ },
+ {
+  "language": "hi",
+  "intent": "UNKNOWN",
+  "message": "फिर मिलेंगे"
+ },
+ {
+  "language": "hi",
+  "intent": "UNKNOWN",
+  "message": "सोलह"
+ },
+ {
+  "language": "hinglish",
+  "intent": "FAQ",
+  "message": "Clinic kab khulta hai"
+ },
+ {
+  "language": "hinglish",
+  "intent": "FAQ",
+  "message": "Fees kitni hai"
+ },
+ {
+  "language": "hinglish",
+  "intent": "FAQ",
+  "message": "Doctor kaun hai"
+ },
+ {
+  "language": "hinglish",
+  "intent": "FAQ",
+  "message": "Clinic kahan hai"
+ },
+ {
+  "language": "hinglish",
+  "intent": "FAQ",
+  "message": "Insurance hai kya"
+ },
+ {
+  "language": "hinglish",
+  "intent": "FAQ",
+  "message": "Timing batao"
+ },
+ {
+  "language": "hinglish",
+  "intent": "FAQ",
+  "message": "Service ka cost kya hai"
+ },
+ {
+  "language": "hinglish",
+  "intent": "FAQ",
+  "message": "Parking hai kya"
+ },
+ {
+  "language": "hinglish",
+  "intent": "BOOKING",
+  "message": "Appointment chahiye"
+ },
+ {
+  "language": "hinglish",
+  "intent": "BOOKING",
+  "message": "Visit book karna hai"
+ },
+ {
+  "language": "hinglish",
+  "intent": "BOOKING",
+  "message": "Mujhe appointment lena hai"
+ },
+ {
+  "language": "hinglish",
+  "intent": "BOOKING",
+  "message": "Kal ke liye book karo"
+ },
+ {
+  "language": "hinglish",
+  "intent": "BOOKING",
+  "message": "Checkup schedule karna hai"
+ },
+ {
+  "language": "hinglish",
+  "intent": "BOOKING",
+  "message": "Appointment mil sakta hai"
+ },
+ {
+  "language": "hinglish",
+  "intent": "CANCEL",
+  "message": "Booking cancel karna hai"
+ },
+ {
+  "language": "hinglish",
+  "intent": "CANCEL",
+  "message": "Cancel kar do"
+ },
+ {
+  "language": "hinglish",
+  "intent": "CANCEL",
+  "message": "Mera appointment cancel karo"
+ },
+ {
+  "language": "hinglish",
+  "intent": "CANCEL",
+  "message": "Cancel kaise hoga"
+ },
+ {
+  "language": "hinglish",
+  "intent": "CALLBACK",
+  "message": "Callback chahiye"
+ },
+ {
+  "language": "hinglish",
+  "intent": "CALLBACK",
+  "message": "Call me back please"
+ },
+ {
+  "language": "hinglish",
+  "intent": "CALLBACK",
+  "message": "Mujhe callback do"
+ },
+ {
+  "language": "hinglish",
+  "intent": "CALLBACK",
+  "message": "Talk to staff karna hai"
+ },
+ {
+  "language": "hinglish",
+  "intent": "GREETING",
+  "message": "Namaste!"
+ },
+ {
+  "language": "hinglish",
+  "intent": "GREETING",
+  "message": "Hello!"
+ },
+ {
+  "language": "hinglish",
+  "intent": "GREETING",
+  "message": "Hi!"
+ },
+ {
+  "language": "hinglish",
+  "intent": "GREETING",
+  "message": "Hey!"
+ },
+ {
+  "language": "hinglish",
+  "intent": "UNKNOWN",
+  "message": "Theek hai"
+ },
+ {
+  "language": "hinglish",
+  "intent": "UNKNOWN",
+  "message": "Dhanyavaad"
+ },
+ {
+  "language": "hinglish",
+  "intent": "UNKNOWN",
+  "message": "Kal"
+ },
+ {
+  "language": "hinglish",
+  "intent": "UNKNOWN",
+  "message": "Mera naam Tara hai"
+ },
+ {
+  "language": "hinglish",
+  "intent": "UNKNOWN",
+  "message": "Abhi nahi"
+ },
+ {
+  "language": "hinglish",
+  "intent": "UNKNOWN",
+  "message": "Baad mein"
+ },
+ {
+  "language": "hinglish",
+  "intent": "UNKNOWN",
+  "message": "Solah"
+ },
+ {
+  "language": "hinglish",
+  "intent": "UNKNOWN",
+  "message": "Shukriya"
+ }
+]

@@ -1,28 +1,186 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/static/clinic.css"><title>Reception · Vaidya Clinic</title><header><strong>✚ &nbsp; Vaidya Clinic</strong><nav><a href="/chat">Reception</a><a href="/admin">Staff desk</a></nav></header><main>
-<h1>Reception</h1><p>Welcome to our fictional Pune clinic. Please use fictional details for your visit.</p>
-<section><h2>Ask the receptionist</h2><div id="chat" role="log" aria-live="polite"></div>
-<div class="actions" id="quick"><button>Book an appointment</button><button>Clinic hours</button><button>Services and fees</button><button>Doctors</button><button>Request a callback</button></div>
-<form id="composer"><label for="message">Your message</label><div class="line"><input id="message" maxlength="500" required autocomplete="off"><button>Send</button></div></form></section></main>
-<script>
-const session = sessionStorage.vaidyaSession ||= crypto.randomUUID();
-function bubble(who, text) {
-  const item = document.createElement('p');
-  item.className = who;
-  item.textContent = text;
-  chat.append(item);
-  chat.scrollTop = chat.scrollHeight;
-}
-quick.onclick = e => { if (e.target.tagName === 'BUTTON') { message.value = e.target.textContent; composer.requestSubmit(); } };
-composer.onsubmit = async e => {
-  e.preventDefault();
-  const value = message.value.trim();
-  if (!value || message.disabled) return;
-  bubble('patient', value); message.value = ''; message.disabled = true;
-  try {
-    const res = await fetch('/webhook', {method:'POST', headers:{'Content-Type':'application/json'},body:JSON.stringify({session_id:session,message:value})});
-    if (!res.ok) throw Error(res.status === 429 ? 'Please wait a minute before sending again.' : 'Reception is unavailable. Please try again.');
-    bubble('reception', (await res.json()).response);
-  } catch (err) { bubble('reception', err.message); }
-  finally { message.disabled = false; message.focus(); }
-};
-</script></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f7f6ef">
+  <link rel="stylesheet" href="/static/clinic.css">
+  <title>Patient reception · Vaidya</title>
+</head>
+<body>
+  <a class="skip" href="#reception">Skip to reception</a>
+  <header>
+    <div class="top wrap">
+      <a class="brand" href="/chat" aria-label="Vaidya reception">
+        <span class="mark" aria-hidden="true">✳</span>Vaidya<span class="brand-dot">.</span>
+      </a>
+      <nav aria-label="Main navigation">
+        <a aria-current="page" href="/chat">Reception</a>
+        <a href="#clinicInfo">Clinic guide</a>
+        <a href="#servicesSection">Services</a>
+        <a class="desk-link" href="/admin">Staff desk ↗</a>
+        <a href="/lab/" class="lab-link" hidden>Research lab</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="smallrule"></span>PATIENT RECEPTION · PUNE</p>
+        <h1>Your clinic,<br><em>within reach.</em></h1>
+        <p>Book a visit in seconds, check live doctor availability, or chat in English, Hindi, or Hinglish with our digital front desk.</p>
+        <div class="hero-actions">
+          <button class="hero-btn" id="openBooking" type="button">Schedule a visit <span aria-hidden="true">↗</span></button>
+          <a class="ghost hero-secondary" href="#reception">Ask receptionist</a>
+        </div>
+      </div>
+      <div class="hero-art">
+        <img src="/static/reception-art.webp" alt="Illustrated receptionist at a sunlit clinic counter" fetchpriority="high">
+      </div>
+    </section>
+
+    <div class="patient-grid">
+      <section class="card chat-card" id="reception">
+        <div class="section-head">
+          <div class="chat-title">
+            <span class="ai-mark" aria-hidden="true">✳</span>
+            <div>
+              <p class="kicker"><span class="dot"></span> DIGITAL FRONT DESK · ONLINE</p>
+              <h2>Ask the receptionist</h2>
+            </div>
+          </div>
+          <div class="chat-controls">
+            <label class="voice-lang-wrap" title="Dictation language">
+              <span class="sr-only">Dictation language</span>
+              <select id="voiceLanguage" aria-label="Dictation language">
+                <option value="en-IN">EN</option>
+                <option value="hi-IN">हिन्दी</option>
+              </select>
+            </label>
+            <button type="button" class="ghost compact" id="readMode" aria-pressed="false" hidden>Read aloud</button>
+          </div>
+        </div>
+
+        <div id="chat" role="log" aria-live="polite">
+          <div class="turn bot">
+            <span class="speaker">Vaidya</span>
+            <p class="reception">Namaste! I can help you book a visit, check clinic hours or arrange a callback. What would you like to do?</p>
+          </div>
+        </div>
+
+        <div id="quick" class="chips" aria-label="Quick prompts">
+          <button type="button">Book an appointment</button>
+          <button type="button">Available slots</button>
+          <button type="button">Reschedule my visit</button>
+          <button type="button">Clinic hours</button>
+          <button type="button">Services and fees</button>
+          <button type="button">Doctors</button>
+          <button type="button">Request a callback</button>
+        </div>
+
+        <form id="composer">
+          <label class="sr-only" for="message">Your message</label>
+          <div class="composer-line">
+            <input id="message" placeholder="Write a message in English, Hindi, or Hinglish…" maxlength="500" required autocomplete="off">
+            <button type="button" class="ghost compact" id="dictate" hidden>Dictate</button>
+            <button class="send" aria-label="Send" title="Send">↑</button>
+          </div>
+          <div class="composer-meta">
+            <p class="hint">Use fictional details. Sending a message saves it in this demo.</p>
+            <p id="voiceStatus" role="status" class="hint"></p>
+          </div>
+        </form>
+      </section>
+
+      <aside class="card guide" id="clinicInfo">
+        <p class="kicker">PATIENT INFORMATION</p>
+        <h2>Clinic guide</h2>
+        <div class="guide-item">
+          <span class="tile-icon" aria-hidden="true">◷</span>
+          <div>
+            <h3>Opening hours</h3>
+            <div id="hours">Loading hours…</div>
+          </div>
+        </div>
+        <div class="guide-item">
+          <span class="tile-icon peach" aria-hidden="true">✚</span>
+          <div style="width:100%">
+            <h3>Care team</h3>
+            <div id="doctors" class="doctor-cards">Loading doctors…</div>
+          </div>
+        </div>
+        <div class="guide-item">
+          <span class="tile-icon gold" aria-hidden="true">⌖</span>
+          <div>
+            <h3>Our locations</h3>
+            <p id="address">Loading address…</p>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <section class="services" id="servicesSection">
+      <div class="section-head">
+        <div>
+          <p class="kicker">VISIT PLANNING</p>
+          <h2>Services &amp; fees</h2>
+        </div>
+        <p class="hint">Tap any service to pre-fill a booking</p>
+      </div>
+      <div id="serviceList" class="service-grid"></div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <span>Vaidya Clinic · Pune</span>
+    <span>College project prototype · Fictional patient data only</span>
+  </footer>
+
+  <dialog id="bookingDialog" closedby="any" aria-labelledby="bookingDialogTitle">
+    <div class="modal-title">
+      <div>
+        <p class="kicker">PATIENT RECEPTION</p>
+        <h2 id="bookingDialogTitle">Schedule a visit</h2>
+      </div>
+      <button type="button" class="round" id="closeBooking" aria-label="Close booking">×</button>
+    </div>
+    <form id="bookingForm">
+      <div class="fields">
+        <label>Patient name
+          <input name="name" maxlength="80" autocomplete="off" placeholder="e.g. Aarav Kulkarni" required autofocus>
+        </label>
+        <label>Phone number
+          <input name="phone" inputmode="tel" pattern="[0-9]{10}" maxlength="10" placeholder="10 fictional digits" required>
+        </label>
+        <label>Doctor &amp; clinic
+          <select aria-label="Doctor" name="doctor" required></select>
+        </label>
+        <label>Visit date
+          <input name="date" type="date" required>
+        </label>
+        <label class="field-full">Time slot
+          <select aria-label="Time slot" name="time" required>
+            <option value="">Choose a date</option>
+          </select>
+          <div id="slotPills" class="slot-pills" role="group" aria-label="Available time slots"></div>
+        </label>
+        <label class="field-full">Service or reason
+          <input name="reason" maxlength="100" list="serviceOptions" placeholder="Select or type reason for visit" required>
+          <datalist id="serviceOptions"></datalist>
+        </label>
+      </div>
+      <label class="check"><input type="checkbox" required> I agree to store these fictional details in the clinic register.</label>
+      <label class="check"><input type="checkbox" name="notify"> Allow a WhatsApp appointment reminder when delivery is configured.</label>
+      <p id="bookingStatus" role="status"></p>
+      <div class="modal-actions">
+        <button type="button" class="ghost" id="cancelBookingBtn">Cancel</button>
+        <button class="primary">Confirm booking</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/static/patient.js" defer></script>
+  <script>fetch("/lab/",{method:"HEAD"}).then(r=>{if(r.ok)document.querySelector(".lab-link").hidden=false;}).catch(()=>{});</script>
+</body>
+</html>

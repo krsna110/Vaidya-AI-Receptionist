@@ -8,6 +8,9 @@ from dotenv import load_dotenv
 
 from database import SessionLocal, engine
 from models import Appointment, Base
+from clinic_clock import now, ZONE
+from messaging import deliver
+from noshow import predict
 from calendar_service import GoogleCalendarService
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -18,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 class Scheduler:
     def __init__(self):
-        self.scheduler = AsyncIOScheduler()
+        self.scheduler = AsyncIOScheduler(timezone=ZONE)
         try:
             self.calendar_service = GoogleCalendarService()
         except Exception as e:
@@ -34,7 +37,7 @@ class Scheduler:
         logger.info("Running reminder job...")
         session = SessionLocal()
         try:
-            tomorrow = datetime.now().date() + timedelta(days=1)
+            tomorrow = now().date() + timedelta(days=1)
             appointments = (
                 session.query(Appointment)
                 .filter(
@@ -47,7 +50,7 @@ class Scheduler:
 
             for appt in appointments:
                 try:
-                    appt.reminder_status = "pending_reminder"
+                    appt.reminder_status = await deliver(appt, "reminder")
                     session.add(appt)
                     session.commit()
                 except Exception as e:
@@ -60,24 +63,49 @@ class Scheduler:
         finally:
             session.close()
 
+    async def extra_reminders(self):
+        day = now().date() + timedelta(days=2)
+        with SessionLocal() as session:
+            rows = (
+                session.query(Appointment)
+                .filter_by(
+                    date=day.isoformat(),
+                    is_confirmed=True,
+                    notifications_consent=True,
+                    extra_reminder_status=None,
+                )
+                .all()
+            )
+            for row in rows:
+                if (
+                    row.created_at
+                    and predict(
+                        max(0, (day - row.created_at.date()).days), day.weekday()
+                    )
+                    >= 0.28
+                ):
+                    row.extra_reminder_status = await deliver(row, "reminder")
+                    session.commit()
+
     async def followup_job(self):
         logger.info("Running follow-up job...")
         session = SessionLocal()
         try:
-            today = datetime.now().date()
+            today = now().date()
             appointments = (
                 session.query(Appointment)
                 .filter(
                     Appointment.is_confirmed.is_(True),
                     Appointment.date == today.isoformat(),
                     Appointment.followup_status == None,
+                    Appointment.attendance != "missed",
                 )
                 .all()
             )
 
             for appt in appointments:
                 try:
-                    appt.followup_status = "pending_followup"
+                    appt.followup_status = await deliver(appt, "followup")
                     session.add(appt)
                     session.commit()
                 except Exception as e:
@@ -94,6 +122,7 @@ class Scheduler:
         if self.scheduler.running:
             logger.info("Scheduler already running; skipping start.")
             return
+        self.scheduler.add_job(self.extra_reminders, "cron", hour=9, minute=5)
         self.scheduler.add_job(self.reminder_job, "cron", hour=9, minute=0)
         self.scheduler.add_job(self.followup_job, "cron", hour=18, minute=0)
         logger.info("Scheduler started with reminder (9 AM) and follow-up (6 PM) jobs.")

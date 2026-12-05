@@ -7,10 +7,31 @@ jobs:
       run:
         working-directory: medical-receptionist
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
       - run: python -m pip install -r requirements.txt
       - run: python -m pip check
       - run: python -m unittest discover -v
+  deployment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Configure disposable test stack
+        run: |
+          echo "POSTGRES_PASSWORD=$(openssl rand -hex 20)" >> "$GITHUB_ENV"
+          echo "CLINIC_DATA_KEY=$(openssl rand -base64 64 | tr -d '\n')" >> "$GITHUB_ENV"
+          echo "JWT_SECRET=$(openssl rand -hex 32)" > medical-receptionist/.env
+          echo "ADMIN_PASSWORD=$(openssl rand -hex 24)" >> medical-receptionist/.env
+      - run: docker compose up --build -d
+      - name: Exercise container stack
+        run: |
+          curl -fsS --retry 15 --retry-all-errors --retry-delay 3 http://127.0.0.1:8000/health
+          curl -fsS http://127.0.0.1:8000/lab/ > /dev/null
+          curl -fsS http://127.0.0.1:8000/research/metrics > /dev/null
+          curl -fsS -X POST -H 'Content-Type: application/json' -d '{"session_id":"deployment-check","message":"Book an appointment"}' http://127.0.0.1:8000/webhook | grep COLLECT_INFO
+          docker compose exec -T clinic python seed_demo.py
+          docker compose exec -T clinic alembic current
+      - if: failure()
+        run: docker compose logs --tail 80 clinic

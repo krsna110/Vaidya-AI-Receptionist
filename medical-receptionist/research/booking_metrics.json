@@ -1,0 +1,23 @@
+{
+  "mode": "offline synthetic replay",
+  "by_language": {
+    "English": {
+      "conversations": 36,
+      "successful": 36,
+      "slot_f1": 1.0
+    },
+    "Hindi": {
+      "conversations": 36,
+      "successful": 36,
+      "slot_f1": 1.0
+    },
+    "Hinglish": {
+      "conversations": 36,
+      "successful": 36,
+      "slot_f1": 1.0
+    }
+  },
+  "turns": 756,
+  "median_turn_ms": 13.99,
+  "p95_turn_ms": 24.22
+}

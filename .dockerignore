@@ -1,0 +1,13 @@
+.git
+**/.env*
+**/*.db*
+**/.clinic-data.key
+**/token.json
+**/client_secret.json
+**/node_modules
+**/.next
+**/out
+**/.venv
+**/*.log
+**/__pycache__
+medical-receptionist/graphify-out

@@ -9,14 +9,20 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 # Database URL — use absolute path for SQLite to avoid CWD issues
-SQLALCHEMY_DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    f"sqlite:///{os.path.join(BASE_DIR, 'sql_app.db')}",
-) or f"sqlite:///{os.path.join(BASE_DIR, 'sql_app.db')}"
+SQLALCHEMY_DATABASE_URL = (
+    os.getenv(
+        "DATABASE_URL",
+        f"sqlite:///{os.path.join(BASE_DIR, 'sql_app.db')}",
+    )
+    or f"sqlite:///{os.path.join(BASE_DIR, 'sql_app.db')}"
+)
 
 # Create the SQLAlchemy engine
 engine = create_engine(
-    SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
+    SQLALCHEMY_DATABASE_URL,
+    connect_args={"check_same_thread": False}
+    if SQLALCHEMY_DATABASE_URL.startswith("sqlite")
+    else {},
 )
 
 # Create a SessionLocal class

@@ -1,4 +1,3 @@
-import asyncio
 import json
 import logging
 import os
@@ -15,7 +14,9 @@ load_dotenv(os.path.join(BASE_DIR, ".env"))
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 logger = logging.getLogger(__name__)
-CLINIC_INFO_PATH = os.path.join(BASE_DIR, "data", "clinic_info.json")
+CLINIC_INFO_PATH = os.getenv("CLINIC_INFO_PATH") or os.path.join(
+    BASE_DIR, "data", "clinic_info.json"
+)
 
 
 class Agent:
@@ -34,7 +35,10 @@ class Agent:
         self.gemini_client = None
         if self.gemini_api_key:
             try:
-                self.gemini_client = genai.Client(api_key=self.gemini_api_key)
+                self.gemini_client = genai.Client(
+                    api_key=self.gemini_api_key,
+                    http_options={"timeout": 8000, "retry_options": {"attempts": 1}},
+                )
                 logger.info("Gemini client initialized (google-genai SDK).")
             except Exception as e:
                 logger.warning(f"Could not initialise Gemini client: {e}")
@@ -42,7 +46,9 @@ class Agent:
         self.groq_client = None
         if self.groq_api_key:
             try:
-                self.groq_client = Groq(api_key=self.groq_api_key)
+                self.groq_client = Groq(
+                    api_key=self.groq_api_key, timeout=8, max_retries=0
+                )
                 logger.info("Groq client initialized.")
             except Exception as e:
                 logger.warning(f"Could not initialise Groq client: {e}")
@@ -118,11 +124,17 @@ CLINIC CONTEXT:
             return json.loads(match.group())
         return json.loads(cleaned)
 
-    def generate_response(self, user_message: str, conversation_history: list | None = None) -> dict:
+    def generate_response(
+        self, user_message: str, conversation_history: list | None = None
+    ) -> dict:
         if conversation_history is None:
             conversation_history = []
 
-        detected_lang = self.detect_language(user_message)
+        detected_lang = (
+            self.detect_language(user_message)
+            if (self.gemini_client or self.groq_client)
+            else "English"
+        )
 
         history_string = ""
         if conversation_history:
@@ -140,30 +152,23 @@ CLINIC CONTEXT:
 
         if self.gemini_client and self.gemini_api_key:
             try:
-                logger.info("Using Gemini (gemini-2.0-flash) for response generation...")
-
-                async def gemini_call() -> dict:
-                    response = await asyncio.to_thread(
-                        self.gemini_client.models.generate_content,
-                        model="gemini-2.0-flash",
-                        contents=full_prompt,
-                    )
-                    parsed = self._extract_json(response.text)
-                    if "language" not in parsed:
-                        parsed["language"] = detected_lang.lower()
-                    if "confidence" not in parsed:
-                        parsed["confidence"] = 0.9
-                    return parsed
-
-                return asyncio.run(asyncio.wait_for(gemini_call(), timeout=10.0))
-            except TimeoutError:
-                logger.warning("Gemini call timed out after 10 seconds. Falling back to Groq...")
+                response = self.gemini_client.models.generate_content(
+                    model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+                    contents=full_prompt,
+                    config={"response_mime_type": "application/json"},
+                )
+                parsed = self._extract_json(response.text)
+                parsed.setdefault("language", detected_lang.lower())
+                parsed.setdefault("confidence", 0.9)
+                return parsed
             except Exception as e:
                 logger.warning(f"Gemini failed: {e}. Falling back to Groq...")
 
         if self.groq_client and self.groq_api_key:
             try:
-                logger.info("Using Groq (llama-3.3-70b-versatile) for response generation...")
+                logger.info(
+                    "Using Groq (llama-3.3-70b-versatile) for response generation..."
+                )
                 chat_completion = self.groq_client.chat.completions.create(
                     messages=[
                         {"role": "system", "content": self.system_prompt},
@@ -189,15 +194,31 @@ CLINIC CONTEXT:
         elif any(word in query for word in ("hours", "open", "timing", "close")):
             reply = info["faqs"][0]["answer"]
         elif any(word in query for word in ("price", "cost", "fee", "service")):
-            reply = " · ".join(f"{s['name']} {s['price_range']}" for s in info["services"])
+            reply = " · ".join(
+                f"{s['name']} {s['price_range']}" for s in info["services"]
+            )
         elif any(word in query for word in ("address", "location", "where")):
             reply = info["address"]
         elif "doctor" in query:
-            reply = " · ".join(f"{d['name']} ({d['specialty']})" for d in info["doctors"])
+            reply = " · ".join(
+                f"{d['name']} ({d['specialty']})" for d in info["doctors"]
+            )
         elif any(word in query for word in ("book", "appointment", "schedule")):
             intent, reply = "BOOKING", "I can help book a visit."
         elif query.strip("!. ") in {"hi", "hello", "namaste"}:
-            intent, reply = "GREETING", "Welcome! How can I help with your clinic visit?"
+            intent, reply = (
+                "GREETING",
+                "Welcome! How can I help with your clinic visit?",
+            )
         else:
-            intent, reply = "UNKNOWN", "Would you like to book a visit or ask about the clinic?"
-        return {"intent": intent, "response": reply, "confidence": 1.0, "language": "en", "data": {}}
+            intent, reply = (
+                "UNKNOWN",
+                "Would you like to book a visit or ask about the clinic?",
+            )
+        return {
+            "intent": intent,
+            "response": reply,
+            "confidence": 1.0,
+            "language": "en",
+            "data": {},
+        }

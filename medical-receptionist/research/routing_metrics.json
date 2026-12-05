@@ -1,0 +1,47 @@
+{
+  "cases": 102,
+  "by_language": {
+    "en": {
+      "total": 34,
+      "correct": 33,
+      "baseline_correct": 26
+    },
+    "hi": {
+      "total": 34,
+      "correct": 31,
+      "baseline_correct": 8
+    },
+    "hinglish": {
+      "total": 34,
+      "correct": 34,
+      "baseline_correct": 25
+    }
+  },
+  "median_router_ms": 0.0056,
+  "failures": [
+    {
+      "language": "en",
+      "intent": "FAQ",
+      "message": "How much is cleaning?",
+      "predicted": "UNKNOWN"
+    },
+    {
+      "language": "hi",
+      "intent": "FAQ",
+      "message": "पार्किंग मिलती है",
+      "predicted": "UNKNOWN"
+    },
+    {
+      "language": "hi",
+      "intent": "GREETING",
+      "message": "नमस्ते।",
+      "predicted": "UNKNOWN"
+    },
+    {
+      "language": "hi",
+      "intent": "GREETING",
+      "message": "नमस्कार",
+      "predicted": "UNKNOWN"
+    }
+  ]
+}
